@@ -4,7 +4,7 @@ mod ifreq;
 use std::{
     ffi::c_int,
     fs::{File, OpenOptions},
-    io,
+    io::{self, Read, Write},
     net::Ipv4Addr,
     os::fd::{FromRawFd, OwnedFd},
 };
@@ -29,10 +29,7 @@ pub fn create(config: &Config) -> io::Result<Created> {
 
     let iface = Interface::open(&name)?;
     iface.set_addr(config.addr, netmask(config.prefix_len)?)?;
-
-    let mtu = config.mtu.unwrap_or(default)
-        iface.set_mtu(c_int::from(mtu))?;
-
+    iface.set_mtu(c_int::from(config.mtu))?;
     iface.up()?;
 
     let c = Created {
@@ -116,4 +113,14 @@ fn cvt(rc: c_int) -> io::Result<c_int> {
 
 pub struct Handle {
     file: File,
+}
+
+impl Handle {
+    pub fn recv(&self, buf: &mut [u8]) -> io::Result<usize> {
+        (&self.file).read(buf)
+    }
+
+    pub fn send(&self, buf: &[u8]) -> io::Result<usize> {
+        (&self.file).write(buf)
+    }
 }
