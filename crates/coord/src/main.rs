@@ -1,48 +1,39 @@
-use std::{
-    net::{TcpListener, TcpStream},
-    thread,
-};
+use proto::{Command, Event, Recv, tokio::Framed};
+use tokio::net::{TcpListener, TcpStream};
 
-use proto::{Command, Event, Framed, Recv};
-
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let listener = TcpListener::bind(("127.0.0.1", proto::COORD_PORT))?;
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let listener = TcpListener::bind(("127.0.0.1", proto::COORD_PORT)).await?;
 
     loop {
-        let (stream, addr) = match listener.accept() {
-            Ok(conn) => conn,
-            Err(e) => {
-                eprintln!("accept failed: {e}");
-                continue;
-            }
-        };
+        let (stream, addr) = listener.accept().await?;
 
-        thread::spawn(move || {
-            let handle = Handle::new(stream);
-            if let Err(e) = handle.run() {
+        tokio::spawn(async move {
+            let s = Session::new(stream);
+            if let Err(e) = s.run().await {
                 eprintln!("{addr}: {e}");
             }
         });
     }
 }
 
-struct Handle {
+struct Session {
     framed: Framed<TcpStream>,
 }
 
-impl Handle {
-    pub fn new(stream: TcpStream) -> Self {
+impl Session {
+    fn new(stream: TcpStream) -> Self {
         Self {
             framed: Framed::new(stream),
         }
     }
 
-    pub fn run(mut self) -> Result<(), Box<dyn std::error::Error>> {
+    async fn run(mut self) -> Result<(), Box<dyn std::error::Error>> {
         loop {
-            match self.framed.recv::<Command>()? {
+            match self.framed.recv::<Command>().await? {
                 Recv::Msg(Command::Join) => {
                     println!("received a join");
-                    self.framed.send(&Event::Joined)?;
+                    self.framed.send(&Event::Joined).await?;
                 }
                 Recv::Closed => {
                     println!("client closed the connection");
