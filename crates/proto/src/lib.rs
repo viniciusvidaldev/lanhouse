@@ -1,11 +1,15 @@
 mod control;
+mod error;
 mod framed;
 mod read_buf;
 mod reader;
 
 use crate::{control::tag, reader::Reader};
 
-pub use crate::framed::{Framed, MAX_FRAME, Recv, RecvError};
+pub use crate::{
+    error::{DecodeError, EncodeError, RecvError, SendError},
+    framed::{MAX_FRAME, Recv, blocking, tokio},
+};
 
 pub const COORD_PORT: u16 = 21420;
 
@@ -56,16 +60,4 @@ impl Message for Event {
         r.finish()?;
         Ok(event)
     }
-}
-
-#[derive(Debug, thiserror::Error)]
-pub enum DecodeError {
-    #[error("message truncated")]
-    Truncated,
-    #[error("unknown message type {0}")]
-    UnknownType(u8),
-    #[error("{0} trailing bytes after message")]
-    TrailingBytes(usize),
-    #[error("frame of {0} bytes exceeds max of {max}", max = MAX_FRAME)]
-    FrameTooLarge(usize),
 }

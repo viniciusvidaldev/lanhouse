@@ -1,6 +1,6 @@
 use std::net::TcpStream;
 
-use proto::{Command, Event, Framed, Recv};
+use proto::{Command, Event, Recv, blocking::Framed};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let stream = TcpStream::connect(("127.0.0.1", proto::COORD_PORT))?;

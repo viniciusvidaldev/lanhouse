@@ -1,6 +1,7 @@
-use std::io::{self, Read, Write};
+pub mod blocking;
+pub mod tokio;
 
-use crate::{DecodeError, Message, read_buf::ReadBuf};
+use crate::{DecodeError, EncodeError, Message, read_buf::ReadBuf};
 
 const LEN_SIZE: usize = 4;
 const READ_SIZE: usize = 4096;
@@ -16,42 +17,38 @@ enum Next<M> {
     NeedMore,
 }
 
-pub struct Framed<S> {
-    stream: S,
+struct Core {
     rbuf: ReadBuf,
     wbuf: Vec<u8>,
 }
 
-impl<S: Read + Write> Framed<S> {
-    pub fn new(stream: S) -> Self {
+impl Core {
+    pub fn new() -> Self {
         Self {
-            stream,
             rbuf: ReadBuf::with_capacity(READ_SIZE),
             wbuf: Vec::new(),
         }
     }
 
-    pub fn send<M: Message>(&mut self, msg: &M) -> io::Result<()> {
+    pub fn spare(&mut self) -> &mut [u8] {
+        self.rbuf.spare(READ_SIZE)
+    }
+
+    pub fn commit(&mut self, n: usize) {
+        self.rbuf.commit(n);
+    }
+
+    pub fn encode<M: Message>(&mut self, msg: &M) -> Result<&[u8], EncodeError> {
         self.wbuf.clear();
         self.wbuf.extend_from_slice(&[0; LEN_SIZE]);
         msg.encode(&mut self.wbuf);
-        let len = (self.wbuf.len() - LEN_SIZE) as u32;
-        self.wbuf[..LEN_SIZE].copy_from_slice(&len.to_be_bytes());
-        self.stream.write_all(&self.wbuf)?;
-        Ok(())
-    }
-
-    pub fn recv<M: Message>(&mut self) -> Result<Recv<M>, RecvError> {
-        loop {
-            if let Next::Msg(m) = self.try_decode()? {
-                return Ok(Recv::Msg(m));
-            }
-            let n = self.stream.read(self.rbuf.spare(READ_SIZE))?;
-            if n == 0 {
-                return Ok(Recv::Closed);
-            }
-            self.rbuf.commit(n);
+        let len = self.wbuf.len() - LEN_SIZE;
+        if len > MAX_FRAME {
+            return Err(EncodeError::FrameTooLarge(len));
         }
+        let len_slice = (len as u32).to_be_bytes();
+        self.wbuf[..LEN_SIZE].copy_from_slice(&len_slice);
+        Ok(&self.wbuf)
     }
 
     fn try_decode<M: Message>(&mut self) -> Result<Next<M>, DecodeError> {
@@ -70,12 +67,4 @@ impl<S: Read + Write> Framed<S> {
         self.rbuf.consume(LEN_SIZE + len);
         Ok(Next::Msg(msg))
     }
-}
-
-#[derive(Debug, thiserror::Error)]
-pub enum RecvError {
-    #[error("io: {0}")]
-    Io(#[from] io::Error),
-    #[error("decode: {0}")]
-    Decode(#[from] DecodeError),
 }
