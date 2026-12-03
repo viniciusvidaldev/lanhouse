@@ -36,6 +36,28 @@ impl Message for Command {
     }
 }
 
+pub enum Event {
+    Joined,
+}
+
+impl Message for Event {
+    fn encode(&self, out: &mut Vec<u8>) {
+        match self {
+            Self::Joined => out.push(tag::event::JOINED),
+        }
+    }
+
+    fn decode(buf: &[u8]) -> Result<Self, DecodeError> {
+        let mut r = Reader::new(buf);
+        let event = match r.get_u8()? {
+            tag::event::JOINED => Event::Joined,
+            other => return Err(DecodeError::UnknownType(other)),
+        };
+        r.finish()?;
+        Ok(event)
+    }
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum DecodeError {
     #[error("message truncated")]

@@ -1,0 +1,7 @@
+[package]
+name = "coord"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+proto = { path = "../proto" }
